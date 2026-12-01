@@ -1,0 +1,613 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Chicago 2027</title>
+    <meta name="theme-color" content="#050d18" />
+    <meta name="description" content="Chicago, Jan 21 – 24, 2027. Flights, itinerary, and plans." />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+    <style>
+      body { margin: 0; min-height: 100vh; background: #050d18; color: #e9edf2; font-family: 'DM Sans', sans-serif; }
+      #root { min-height: 100vh; }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+
+    <script src="https://unpkg.com/react@18.3.1/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <script type="text/babel">
+      const { useState, useEffect, useMemo } = React;
+
+      /* ========================================================================
+         TRIP DATA — this is the only part you need to edit as plans firm up.
+         Everything below renders from here. Times are local to their own city.
+         Chicago is Central (CST, UTC−6) in January.
+         ===================================================================== */
+
+      const TRIP = {
+        title: "Chicago",
+        year: "2027",
+        startDate: "2027-01-21",
+        endDate: "2027-01-24",
+        // ISO instant of the outbound takeoff — drives the countdown.
+        // Leave null until flights are booked; the countdown then runs to
+        // midnight Central on the first day instead.
+        departureInstant: null,
+      };
+
+      /* Flights. Leave [] until booked — the Flights section shows an empty
+         state instead of fake rows. `durationMins` drives the middle label. */
+      const FLIGHTS = [
+        // {
+        //   id: "out",
+        //   label: "Outbound",
+        //   date: "2027-01-21",
+        //   from: { code: "SAN", city: "San Diego", tz: "PST (UTC−8)", time: "" },
+        //   to:   { code: "ORD", city: "Chicago",   tz: "CST (UTC−6)", time: "" },
+        //   durationMins: 0,
+        //   airline: null, flightNo: null, confirmation: null, terminal: null, seats: null,
+        // },
+      ];
+
+      // Where you're staying. Add an entry per hotel/rental; leave [] if not booked.
+      const STAYS = [
+        // {
+        //   name: "",
+        //   shortName: "",                 // used on the Overview tile, where space is tight
+        //   area: "",                      // e.g. "The Loop" / "River North"
+        //   address: "",
+        //   checkIn: "2027-01-21", checkOut: "2027-01-24",
+        //   checkInTime: "3:00 PM", checkOutTime: "11:00 AM",
+        //   confirmation: "", bookedVia: "",
+        //   guests: "", room: "", reservedFor: "Justin Diaz",
+        //   phone: null, notes: "", flag: null,
+        // },
+      ];
+
+      // Who's coming. Leave [] to hide the section.
+      const TRAVELERS = [
+        // { name: "Justin", emoji: "🎯" },
+      ];
+
+      /* Day-by-day plan. One object per date; `items` can be empty and the day
+         will render an empty state. `time` is optional — untimed items sort last.
+         `type` picks the icon: flight, food, coffee, bar, museum, show, game,
+         walk, train, tour, shop, hotel, drive, rest, event.
+         Optional per item: `duration`, `address` (becomes a Maps link),
+         `phone` + `phoneDial` (becomes a tap-to-call link), `confirmation`, `link`. */
+      const DAYS = [
+        { date: "2027-01-21", title: null, items: [] },
+        { date: "2027-01-22", title: null, items: [] },
+        { date: "2027-01-23", title: null, items: [] },
+        { date: "2027-01-24", title: null, items: [] },
+      ];
+
+      /* ===================== end of editable data ===================== */
+
+      const TABS = [
+        { id: "overview",  label: "Overview" },
+        { id: "itinerary", label: "Itinerary" },
+      ];
+
+      const TYPE_ICONS = {
+        flight: "✈️", food: "🍽️", coffee: "☕", bar: "🍸", museum: "🏛️",
+        show: "🎭", game: "🏟️", walk: "🚶", train: "🚆", tour: "🗺️",
+        shop: "🛍️", hotel: "🏨", drive: "🚕", rest: "😴", event: "🎉",
+        default: "📍",
+      };
+
+      // Background photo. CC BY-SA 4.0 requires that the author stay credited,
+      // so keep this shown somewhere if you swap the image out.
+      const PHOTO = {
+        author: "Daniel Schwen",
+        license: "CC BY-SA 4.0",
+        licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0",
+        sourceUrl: "https://commons.wikimedia.org/wiki/File:Chicago_sunrise_1.jpg",
+        caption: "Skyline photo",
+      };
+
+      const styles = `
+        /* Lake-ice blues carry the primary accents; a sunrise amber is the
+           secondary, so a January page still reads warm in places. */
+        :root {
+          --ink: #050d18;
+          --ice: #a8dcff;
+          --sky: #5fb0ee;
+          --deep: #3d7fc4;
+          --amber: #ffb867;
+          --rose: #ff8a94;
+          --steel: #8aa3bd;
+          --cool-grad: linear-gradient(120deg, #d6ecff 0%, #74b9f0 45%, #3d7fc4 100%);
+          --panel: rgba(7,17,30,0.80);
+          --panel-edge: rgba(168,220,255,0.20);
+        }
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+        body { margin: 0; min-height: 100vh; background: var(--ink); color: #eef2f6; font-family: 'DM Sans', sans-serif; -webkit-font-smoothing: antialiased; }
+        /* The skyline stays behind the content, dimmed but saturated so its color
+           still reaches the page instead of going grey. */
+        /* No background-color here on purpose: the fixed photo layers below sit at
+           z-index -1, so any background on .app would paint straight over them.
+           The base color comes from body, which paints on the canvas underneath. */
+        .app { min-height: 100vh; position: relative; }
+        /* Blurred hard so it reads as a wash of city color rather than a photo —
+           building detail behind body text made it unreadable. scale() hides the
+           soft edges the blur leaves at the viewport boundary. */
+        .app::before {
+          content: ''; position: fixed; inset: 0; z-index: -1;
+          background: url('img/skyline-900.jpg') center 45% / cover no-repeat;
+          opacity: 0.50; filter: saturate(1.7) blur(26px); transform: scale(1.12);
+        }
+        .app::after {
+          content: ''; position: fixed; inset: 0; z-index: -1;
+          background: radial-gradient(ellipse at 12% -5%, rgba(95,176,238,0.22) 0%, transparent 52%),
+                      radial-gradient(ellipse at 88% 8%, rgba(255,184,103,0.14) 0%, transparent 48%),
+                      radial-gradient(ellipse at 78% 102%, rgba(61,127,196,0.22) 0%, transparent 52%),
+                      linear-gradient(180deg, rgba(5,13,24,0.10) 0%, rgba(5,13,24,0.44) 50%, rgba(5,13,24,0.58) 100%);
+        }
+
+        /* Hero: photo near full strength, scrim only where the text sits. */
+        /* 40% keeps the skyline and the sunrise band in frame at every height. */
+        .hero { position: relative; min-height: 250px; display: flex; align-items: flex-end; background: url('img/skyline-900.jpg') center 40% / cover no-repeat; }
+        .hero::after {
+          content: ''; position: absolute; inset: 0; pointer-events: none;
+          background: linear-gradient(180deg, rgba(5,13,24,0.22) 0%, rgba(5,13,24,0.04) 32%, rgba(5,13,24,0.52) 68%, rgba(5,13,24,0.94) 100%);
+        }
+        .hero-inner { position: relative; z-index: 1; width: 100%; padding: 26px 28px 20px; }
+        .header-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+        .header-title { font-family: 'Bebas Neue', cursive; font-size: clamp(34px, 9vw, 58px); letter-spacing: 2px; line-height: 0.95; background: linear-gradient(120deg, #e8f5ff 0%, #8fc9f5 45%, #4f93d6 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; filter: drop-shadow(0 2px 10px rgba(0,0,0,0.75)); }
+        .header-sub { font-size: 11px; color: rgba(255,255,255,0.72); letter-spacing: 3px; text-transform: uppercase; margin-top: 6px; text-shadow: 0 1px 6px rgba(0,0,0,0.8); }
+        .route-chip { display: inline-flex; align-items: center; gap: 8px; background: rgba(5,13,24,0.42); backdrop-filter: blur(7px); -webkit-backdrop-filter: blur(7px); border: 1px solid rgba(255,255,255,0.22); border-radius: 999px; padding: 7px 14px; font-size: 12px; font-weight: 600; letter-spacing: 1px; white-space: nowrap; text-shadow: 0 1px 4px rgba(0,0,0,0.6); }
+        .route-chip .arrow { color: var(--sky); }
+        .hero-credit { position: absolute; top: 8px; right: 10px; z-index: 1; font-size: 9.5px; color: rgba(255,255,255,0.5); text-decoration: none; text-shadow: 0 1px 4px rgba(0,0,0,0.9); }
+        .hero-credit:hover { color: rgba(255,255,255,0.85); }
+
+        .tabs { position: sticky; top: 0; z-index: 5; display: flex; gap: 2px; padding: 12px 28px 0; background: rgba(5,13,24,0.86); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border-bottom: 1px solid rgba(255,255,255,0.09); overflow-x: auto; scrollbar-width: none; }
+        .tabs::-webkit-scrollbar { display: none; }
+        .tab { padding: 9px 16px; border-radius: 999px; margin-bottom: 10px; background: transparent; border: 1px solid transparent; color: rgba(255,255,255,0.5); cursor: pointer; font-family: 'DM Sans', sans-serif; font-size: 12.5px; font-weight: 600; letter-spacing: 0.4px; transition: all .18s; white-space: nowrap; }
+        .tab:hover { color: #fff; border-color: rgba(168,220,255,0.35); }
+        .tab.active { background: var(--cool-grad); color: #06243d; border-color: transparent; box-shadow: 0 3px 14px rgba(61,127,196,0.38); }
+
+        .content { padding: 24px 28px 56px; max-width: 980px; margin: 0 auto; }
+        .section-title { font-family: 'Bebas Neue', cursive; font-size: 24px; letter-spacing: 1.5px; margin-bottom: 4px; background: var(--cool-grad); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
+        .section-note { font-size: 12.5px; color: rgba(255,255,255,0.58); margin-bottom: 16px; }
+
+        .card { background: var(--panel); border: 1px solid var(--panel-edge); border-radius: 14px; padding: 18px 20px; backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); }
+        .card + .card { margin-top: 12px; }
+        .card-empty { font-size: 13px; color: rgba(168,220,255,0.62); font-style: italic; }
+
+        .countdown { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 16px; }
+        .cd-cell { position: relative; overflow: hidden; background: var(--panel); border: 1px solid var(--panel-edge); border-radius: 14px; padding: 16px 8px; text-align: center; box-shadow: inset 0 1px 0 rgba(200,230,255,0.13); }
+        .cd-cell::before { content: ''; position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 120%, rgba(95,176,238,0.24) 0%, transparent 70%); pointer-events: none; }
+        .cd-num { position: relative; font-family: 'Bebas Neue', cursive; font-size: clamp(28px, 8vw, 44px); line-height: 1; background: linear-gradient(120deg, #e4f3ff, #5fa8e8); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
+        .cd-label { position: relative; font-size: 10px; letter-spacing: 2px; text-transform: uppercase; color: rgba(255,255,255,0.55); margin-top: 5px; }
+        .cd-banner { text-align: center; font-family: 'Bebas Neue', cursive; font-size: 26px; letter-spacing: 2px; color: var(--ice); padding: 22px; }
+
+        .stat-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 16px; }
+        .stat { position: relative; overflow: hidden; background: var(--panel); border: 1px solid var(--panel-edge); border-radius: 12px; padding: 15px 16px; }
+        .stat::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--cool-grad); }
+        .stat:nth-child(2)::before { background: linear-gradient(180deg, var(--amber), var(--rose)); }
+        .stat-val { font-family: 'Bebas Neue', cursive; font-size: 26px; letter-spacing: 1px; color: #fff; line-height: 1.1; }
+        .stat-key { font-size: 10px; letter-spacing: 1.6px; text-transform: uppercase; color: rgba(255,255,255,0.5); margin-top: 3px; }
+
+        .flight { position: relative; overflow: hidden; background: var(--panel); border: 1px solid var(--panel-edge); border-radius: 16px; padding: 18px 20px; backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); }
+        .flight::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 2px; background: var(--cool-grad); }
+        .flight + .flight { margin-top: 12px; }
+        .flight-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+        .flight-label { font-size: 10px; letter-spacing: 2px; text-transform: uppercase; color: var(--ice); font-weight: 700; }
+        .flight-date { font-size: 12.5px; color: rgba(255,255,255,0.65); }
+        .leg { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px; }
+        .leg-end { min-width: 0; }
+        .leg-end.right { text-align: right; }
+        .leg-time { font-family: 'Bebas Neue', cursive; font-size: clamp(24px, 6vw, 34px); letter-spacing: 1px; color: #fff; line-height: 1; }
+        .leg-code { font-size: 13px; font-weight: 700; letter-spacing: 1.5px; color: var(--ice); margin-top: 4px; }
+        .leg-city { font-size: 12px; color: rgba(255,255,255,0.68); }
+        .leg-tz { font-size: 10.5px; color: rgba(255,255,255,0.42); margin-top: 2px; }
+        .leg-mid { text-align: center; color: var(--amber); font-size: 11px; font-weight: 600; }
+        .leg-line { height: 2px; border-radius: 2px; background: linear-gradient(90deg, transparent, var(--amber), transparent); margin: 6px 0; min-width: 60px; }
+        .flight-meta { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; padding-top: 14px; border-top: 1px solid rgba(168,220,255,0.16); }
+        .meta-pill { font-size: 11.5px; background: rgba(168,220,255,0.07); border: 1px solid rgba(168,220,255,0.20); border-radius: 8px; padding: 5px 10px; color: rgba(255,255,255,0.78); }
+        .meta-pill b { color: #fff; font-weight: 600; }
+
+        .day { position: relative; background: var(--panel); border: 1px solid var(--panel-edge); border-radius: 14px; overflow: hidden; backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); }
+        .day + .day { margin-top: 12px; }
+        .day::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--cool-grad); }
+        /* Days with nothing booked get a flat steel edge so full days stand out. */
+        .day.open::before { background: linear-gradient(180deg, rgba(138,163,189,0.55), rgba(138,163,189,0.22)); }
+        .day-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; padding: 14px 18px; background: linear-gradient(100deg, rgba(95,176,238,0.15) 0%, rgba(61,127,196,0.07) 45%, transparent 100%); }
+        .day.open .day-head { background: linear-gradient(100deg, rgba(138,163,189,0.10) 0%, transparent 80%); }
+        .day-num { font-family: 'Bebas Neue', cursive; font-size: 16px; letter-spacing: 1.5px; background: var(--cool-grad); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
+        .day.open .day-num { background: linear-gradient(120deg, #c3d3e3, #8aa3bd); -webkit-background-clip: text; background-clip: text; }
+        .day-date { font-size: 14.5px; font-weight: 600; color: #fff; }
+        .day-title { font-size: 12px; font-weight: 600; letter-spacing: 0.6px; text-transform: uppercase; color: var(--amber); }
+        .day-body { padding: 6px 18px 16px; }
+        .item { display: grid; grid-template-columns: 62px 26px 1fr; gap: 10px; padding: 12px 0; border-bottom: 1px solid rgba(255,255,255,0.055); }
+        .item:last-child { border-bottom: none; }
+        .item-time { font-size: 12px; font-weight: 700; color: var(--ice); padding-top: 2px; }
+        .item-time.none { color: rgba(255,255,255,0.32); font-weight: 400; }
+        .item-icon { font-size: 17px; line-height: 1.25; }
+        .item-title { font-size: 14.5px; font-weight: 600; color: #fff; }
+        .item-note { font-size: 12.5px; color: rgba(255,255,255,0.62); margin-top: 3px; line-height: 1.45; }
+        .empty { padding: 18px 0 8px; font-size: 13px; color: rgba(168,200,230,0.6); font-style: italic; }
+        .item-meta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; }
+        .item-chip { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; font-weight: 600; color: var(--amber); background: rgba(255,184,103,0.10); border: 1px solid rgba(255,184,103,0.32); border-radius: 7px; padding: 4px 9px; text-decoration: none; white-space: nowrap; transition: all .15s; }
+        .item-chip:hover { background: rgba(255,184,103,0.2); border-color: var(--amber); }
+        .item-chip.static { color: rgba(168,220,255,0.85); background: rgba(168,220,255,0.07); border-color: rgba(168,220,255,0.28); border-style: dashed; font-weight: 500; }
+        .item-chip.static:hover { background: rgba(168,220,255,0.07); border-color: rgba(168,220,255,0.28); }
+
+        .stay-name { font-family: 'Bebas Neue', cursive; font-size: 22px; letter-spacing: 1px; color: #fff; line-height: 1.15; }
+        .stay-room { font-size: 13px; font-weight: 600; color: var(--ice); margin-top: 6px; }
+        .stay-flag { margin-top: 12px; font-size: 12.5px; line-height: 1.5; color: #ffd08a; background: rgba(255,184,103,0.09); border: 1px solid rgba(255,184,103,0.28); border-radius: 9px; padding: 9px 11px; }
+
+        .text-link { font-size: 12px; color: var(--amber); text-decoration: none; border-bottom: 1px solid rgba(255,184,103,0.35); }
+        .text-link:hover { color: #fff; border-bottom-color: #fff; }
+
+        /* Section headings inside a tab, below the first one. */
+        .subsection { margin-top: 30px; }
+
+        .footer { padding: 22px 28px 34px; text-align: center; font-size: 11.5px; color: rgba(255,255,255,0.34); border-top: 1px solid rgba(255,255,255,0.06); line-height: 1.6; }
+        .footer-link { color: rgba(255,255,255,0.52); text-decoration: none; border-bottom: 1px solid rgba(255,255,255,0.18); }
+        .footer-link:hover { color: var(--sky); }
+
+        /* Larger screens get the higher-resolution copy of the same photo. */
+        @media (min-width: 641px) {
+          .hero { min-height: 340px; background-image: url('img/skyline-1280.jpg'); }
+          .app::before { background-image: url('img/skyline-1280.jpg'); }
+        }
+
+        @media (max-width: 640px) {
+          /* Shorter hero puts the title over a bright sky, so darken it more. */
+          .hero { min-height: 210px; }
+          .hero::after { background: linear-gradient(180deg, rgba(5,13,24,0.26) 0%, rgba(5,13,24,0.06) 26%, rgba(5,13,24,0.68) 58%, rgba(5,13,24,0.96) 100%); }
+          .hero-inner { padding: 20px 18px 16px; }
+          .tabs { padding: 10px 18px 0; }
+          .content { padding: 20px 18px 48px; }
+          .footer { padding: 20px 18px 30px; }
+          .stat-row { grid-template-columns: 1fr; }
+          .item { grid-template-columns: 56px 22px 1fr; gap: 8px; }
+          .flight, .card { padding: 16px; }
+        }
+      `;
+
+      /* ------------------------------ helpers ------------------------------ */
+
+      // Parse a plain YYYY-MM-DD as local noon so it never slips a day on any tz.
+      function asDate(ymd) {
+        return new Date(ymd + "T12:00:00");
+      }
+
+      function fmtDate(ymd, opts) {
+        return asDate(ymd).toLocaleDateString("en-US", opts || { weekday: "long", month: "long", day: "numeric" });
+      }
+
+      function fmtDuration(mins) {
+        const h = Math.floor(mins / 60);
+        const m = mins % 60;
+        return m ? h + "h " + m + "m" : h + "h";
+      }
+
+      function nightsBetween(startYmd, endYmd) {
+        return Math.round((asDate(endYmd) - asDate(startYmd)) / 86400000);
+      }
+
+      // Sort untimed items last, timed items chronologically.
+      function itemMinutes(time) {
+        if (!time) return Infinity;
+        const m = time.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
+        if (!m) return Infinity;
+        let h = parseInt(m[1], 10) % 12;
+        if (m[3].toUpperCase() === "PM") h += 12;
+        return h * 60 + parseInt(m[2], 10);
+      }
+
+      // Until flights are booked, count down to midnight Central on day one.
+      const COUNTDOWN_TARGET = TRIP.departureInstant || (TRIP.startDate + "T00:00:00-06:00");
+
+      function useCountdown(targetIso) {
+        const target = useMemo(() => new Date(targetIso).getTime(), [targetIso]);
+        const [now, setNow] = useState(() => Date.now());
+        useEffect(() => {
+          const id = setInterval(() => setNow(Date.now()), 1000);
+          return () => clearInterval(id);
+        }, []);
+        const diff = target - now;
+        if (diff <= 0) return null;
+        return {
+          days: Math.floor(diff / 86400000),
+          hours: Math.floor((diff % 86400000) / 3600000),
+          mins: Math.floor((diff % 3600000) / 60000),
+          secs: Math.floor((diff % 60000) / 1000),
+        };
+      }
+
+      /* ----------------------------- components ---------------------------- */
+
+      function Countdown() {
+        const cd = useCountdown(COUNTDOWN_TARGET);
+        if (!cd) {
+          const past = new Date(COUNTDOWN_TARGET).getTime() < Date.now();
+          return <div className="card cd-banner">{past ? "🏙️ You're there — enjoy it" : "Any minute now"}</div>;
+        }
+        const cells = [
+          { n: cd.days, l: "Days" },
+          { n: cd.hours, l: "Hours" },
+          { n: cd.mins, l: "Mins" },
+          { n: cd.secs, l: "Secs" },
+        ];
+        return (
+          <div className="countdown">
+            {cells.map((c) => (
+              <div className="cd-cell" key={c.l}>
+                <div className="cd-num">{String(c.n).padStart(2, "0")}</div>
+                <div className="cd-label">{c.l}</div>
+              </div>
+            ))}
+          </div>
+        );
+      }
+
+      function FlightCard({ f }) {
+        const meta = [
+          f.airline && { k: "Airline", v: f.airline },
+          f.flightNo && { k: "Flight", v: f.flightNo },
+          f.confirmation && { k: "Confirmation", v: f.confirmation },
+          f.terminal && { k: "Terminal", v: f.terminal },
+          f.seats && { k: "Seats", v: f.seats },
+        ].filter(Boolean);
+        // Only show what we actually have — no placeholders for unfilled fields.
+        return (
+          <div className="flight">
+            <div className="flight-top">
+              <div className="flight-label">{f.label}</div>
+              <div className="flight-date">{fmtDate(f.date, { weekday: "short", month: "short", day: "numeric", year: "numeric" })}</div>
+            </div>
+            <div className="leg">
+              <div className="leg-end">
+                <div className="leg-time">{f.from.time}</div>
+                <div className="leg-code">{f.from.code}</div>
+                <div className="leg-city">{f.from.city}</div>
+                <div className="leg-tz">{f.from.tz}</div>
+              </div>
+              <div className="leg-mid">
+                <div>✈️</div>
+                <div className="leg-line" />
+                <div>{fmtDuration(f.durationMins)}</div>
+              </div>
+              <div className="leg-end right">
+                <div className="leg-time">{f.to.time}</div>
+                <div className="leg-code">{f.to.code}</div>
+                <div className="leg-city">{f.to.city}</div>
+                <div className="leg-tz">{f.to.tz}</div>
+              </div>
+            </div>
+            {meta.length > 0 && (
+              <div className="flight-meta">
+                {meta.map((m) => (
+                  <div className="meta-pill" key={m.k}>{m.k}: <b>{m.v}</b></div>
+                ))}
+              </div>
+            )}
+          </div>
+        );
+      }
+
+      function DayCard({ day, index }) {
+        const items = useMemo(
+          () => [...day.items].sort((a, b) => itemMinutes(a.time) - itemMinutes(b.time)),
+          [day]
+        );
+        return (
+          <div className={"day" + (items.length === 0 ? " open" : "")}>
+            <div className="day-head">
+              <span className="day-num">DAY {index + 1}</span>
+              <span className="day-date">{fmtDate(day.date)}</span>
+              {day.title && <span className="day-title">· {day.title}</span>}
+            </div>
+            <div className="day-body">
+              {items.length === 0 ? (
+                <div className="empty">Wide open. Nothing locked in yet.</div>
+              ) : (
+                items.map((it, i) => (
+                  <div className="item" key={i}>
+                    <div className={"item-time" + (it.time ? "" : " none")}>{it.time || "—"}</div>
+                    <div className="item-icon">{TYPE_ICONS[it.type] || TYPE_ICONS.default}</div>
+                    <div style={{ minWidth: 0 }}>
+                      <div className="item-title">{it.title}</div>
+                      {it.note && <div className="item-note">{it.note}</div>}
+                      {(it.duration || it.address || it.phone || it.confirmation || it.link) && (
+                        <div className="item-meta">
+                          {it.duration && <span className="item-chip static">⏱ {it.duration}</span>}
+                          {it.address && (
+                            <a className="item-chip" target="_blank" rel="noreferrer"
+                               href={"https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(it.address)}>
+                              📍 Map
+                            </a>
+                          )}
+                          {it.phone && (
+                            <a className="item-chip" href={"tel:" + (it.phoneDial || it.phone.replace(/\s/g, ""))}>
+                              📞 {it.phone}
+                            </a>
+                          )}
+                          {it.link && (
+                            <a className="item-chip" href={it.link} target="_blank" rel="noreferrer">🔗 Details</a>
+                          )}
+                          {it.confirmation && <span className="item-chip static">{it.confirmation}</span>}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        );
+      }
+
+      function Overview() {
+        const nights = nightsBetween(TRIP.startDate, TRIP.endDate);
+        const planned = DAYS.reduce((n, d) => n + d.items.length, 0);
+        const out = FLIGHTS[0];
+        return (
+          <div>
+            <div className="section-title">Countdown to Chicago</div>
+            <div className="section-note">
+              {out
+                ? "Outbound departs " + out.from.city + " " + fmtDate(TRIP.startDate, { month: "long", day: "numeric" }) + " at " + out.from.time + "."
+                : "Day one is " + fmtDate(TRIP.startDate, { month: "long", day: "numeric", year: "numeric" }) + ". Counting down to midnight Central — it'll switch to the real takeoff time once flights are booked."}
+            </div>
+            <Countdown />
+            <div className="stat-row">
+              <div className="stat">
+                <div className="stat-val">{nights} nights</div>
+                <div className="stat-key">{fmtDate(TRIP.startDate, { month: "short", day: "numeric" })} – {fmtDate(TRIP.endDate, { month: "short", day: "numeric" })}</div>
+              </div>
+              <div className="stat">
+                <div className="stat-val">{STAYS.length ? (STAYS[0].shortName || STAYS[0].name) : "Not booked"}</div>
+                <div className="stat-key">Where we're staying</div>
+              </div>
+              <div className="stat">
+                <div className="stat-val">{planned} items</div>
+                <div className="stat-key">On the itinerary</div>
+              </div>
+            </div>
+            <div className="subsection">
+              <div className="section-title">Flights</div>
+              <div className="section-note">
+                {FLIGHTS.length
+                  ? "Times are local to each airport. Chicago is Central (CST) in January."
+                  : "Nothing booked yet."}
+              </div>
+              {FLIGHTS.length
+                ? FLIGHTS.map((f) => <FlightCard f={f} key={f.id} />)
+                : <div className="card card-empty">No flights booked yet. They'll show up here with times, airline and confirmation once they are.</div>}
+            </div>
+
+            <div className="subsection">
+              <div className="section-title">Hotel</div>
+              {STAYS.length ? (
+                STAYS.map((s) => (
+                  <div className="card" key={s.name}>
+                    <div className="stay-name">{s.name}</div>
+                    {s.area && <div className="item-note">{s.area}</div>}
+                    {s.room && <div className="stay-room">{s.room}</div>}
+                    {s.notes && <div className="item-note">{s.notes}</div>}
+                    {s.address && (
+                      <div className="item-note" style={{ marginTop: 8 }}>
+                        <a className="text-link" target="_blank" rel="noreferrer"
+                           href={"https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(s.name + ", " + s.address)}>
+                          {s.address} ↗
+                        </a>
+                      </div>
+                    )}
+                    <div className="flight-meta">
+                      {s.checkIn && <div className="meta-pill">Check in: <b>{fmtDate(s.checkIn, { weekday: "short", month: "short", day: "numeric" })}{s.checkInTime ? " · " + s.checkInTime : ""}</b></div>}
+                      {s.checkOut && <div className="meta-pill">Check out: <b>{fmtDate(s.checkOut, { weekday: "short", month: "short", day: "numeric" })}{s.checkOutTime ? " · " + s.checkOutTime : ""}</b></div>}
+                      {s.guests && <div className="meta-pill">{s.guests}</div>}
+                      {s.confirmation && <div className="meta-pill">{s.bookedVia || "Confirmation"}: <b>{s.confirmation}</b></div>}
+                      {s.reservedFor && <div className="meta-pill">Under: <b>{s.reservedFor}</b></div>}
+                      {s.phone && <div className="meta-pill">Phone: <b>{s.phone}</b></div>}
+                    </div>
+                    {s.flag && <div className="stay-flag">⚠️ {s.flag}</div>}
+                  </div>
+                ))
+              ) : (
+                <div className="card card-empty">Nowhere booked yet.</div>
+              )}
+            </div>
+
+            {TRAVELERS.length > 0 && (
+              <div className="subsection">
+                <div className="section-title">Who's going</div>
+                <div className="card">
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                    {TRAVELERS.map((t) => (
+                      <div className="meta-pill" key={t.name}>{t.emoji} <b>{t.name}</b></div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        );
+      }
+
+      function App() {
+        const [tab, setTab] = useState("overview");
+        const out = FLIGHTS[0];
+        const ret = FLIGHTS.length > 1 ? FLIGHTS[FLIGHTS.length - 1] : null;
+        const nights = nightsBetween(TRIP.startDate, TRIP.endDate);
+        return (
+          <div className="app">
+            <style>{styles}</style>
+
+            <header className="hero">
+              <a className="hero-credit" href={PHOTO.sourceUrl} target="_blank" rel="noreferrer">
+                photo: {PHOTO.author} / {PHOTO.license}
+              </a>
+              <div className="hero-inner">
+                <div className="header-row">
+                  <div>
+                    <div className="header-title">{TRIP.title} {TRIP.year}</div>
+                    <div className="header-sub">
+                      {fmtDate(TRIP.startDate, { month: "short", day: "numeric" })} – {fmtDate(TRIP.endDate, { month: "short", day: "numeric", year: "numeric" })}
+                    </div>
+                  </div>
+                  <div className="route-chip">
+                    {out ? (
+                      <React.Fragment>
+                        {out.from.code} <span className="arrow">→</span> {out.to.code}
+                        {ret && <React.Fragment> <span className="arrow">→</span> {ret.to.code}</React.Fragment>}
+                      </React.Fragment>
+                    ) : (
+                      <React.Fragment>{nights} NIGHTS <span className="arrow">·</span> ❄</React.Fragment>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </header>
+
+            <nav className="tabs">
+              {TABS.map((t) => (
+                <button
+                  key={t.id}
+                  className={"tab" + (tab === t.id ? " active" : "")}
+                  onClick={() => setTab(t.id)}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </nav>
+
+            <main className="content">
+              {tab === "overview" && <Overview />}
+
+              {tab === "itinerary" && (
+                <div>
+                  <div className="section-title">Day by day</div>
+                  <div className="section-note">{nightsBetween(TRIP.startDate, TRIP.endDate) + 1} days on the ground. Empty days are still up for grabs.</div>
+                  {DAYS.map((d, i) => <DayCard day={d} index={i} key={d.date} />)}
+                </div>
+              )}
+
+            </main>
+
+            <footer className="footer">
+              <div>Chicago {TRIP.year} · updated as plans firm up</div>
+              <div style={{ marginTop: 6 }}>
+                {PHOTO.caption} by <a className="footer-link" href={PHOTO.sourceUrl} target="_blank" rel="noreferrer">{PHOTO.author}</a>,
+                licensed <a className="footer-link" href={PHOTO.licenseUrl} target="_blank" rel="noreferrer">{PHOTO.license}</a>
+              </div>
+            </footer>
+          </div>
+        );
+      }
+
+      ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+    </script>
+  </body>
+</html>
