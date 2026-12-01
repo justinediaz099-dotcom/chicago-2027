@@ -87,8 +87,12 @@
       ];
 
       // Who's coming. Leave [] to hide the section.
+      // `emoji` is optional — drop it and just the name shows.
       const TRAVELERS = [
-        // { name: "Justin", emoji: "🎯" },
+        { name: "Justin",  emoji: "✈️" },
+        { name: "Beatriz", emoji: "✈️" },
+        { name: "Ashley",  emoji: "✈️" },
+        { name: "Liz",     emoji: "✈️" },
       ];
 
       /* Day-by-day plan. One object per date; `items` can be empty and the day
@@ -102,7 +106,8 @@
           date: "2027-01-21",
           title: "Fly in",
           items: [
-            { time: "5:50 AM", type: "drive", title: "Get to LAX", note: "Two hours before takeoff for a domestic flight. Delta departs from Terminal 2 or 3 — worth confirming on the app the night before, they do move." },
+            { time: "4:00 AM", type: "drive", title: "Get to LAX", note: "Deliberately early to get a long sit in the Sky Club. Delta flies out of Terminal 2 and 3 — confirm which on the app the night before, they do move." },
+            { time: "4:45 AM", type: "lounge", title: "Delta Sky Club", note: "Check the opening time before committing to a 4:00 AM arrival — some Sky Clubs don't open until around 5:00 AM, which would leave you waiting airside. Delta's own site wouldn't load hours for LAX.", duration: "~3 hrs" },
             { time: "7:50 AM", type: "flight", title: "LAX → ORD takeoff", note: "Delta DL 967. 4 hr 3 min in the air." },
             { time: "1:53 PM", type: "flight", title: "Land at O'Hare", note: "Set your watch forward 2 hours." },
             { time: "2:45 PM", type: "train", title: "Get downtown", note: "The CTA Blue Line runs from inside the terminal to the Loop in about 45 min for $5, and it never sits in traffic. A rideshare is 30–50 min depending on the Kennedy. Nothing booked — swap this for whatever the hotel dictates.", duration: "45 min" },
@@ -131,8 +136,8 @@
       const TYPE_ICONS = {
         flight: "✈️", food: "🍽️", coffee: "☕", bar: "🍸", museum: "🏛️",
         show: "🎭", game: "🏟️", walk: "🚶", train: "🚆", tour: "🗺️",
-        shop: "🛍️", hotel: "🏨", drive: "🚕", rest: "😴", event: "🎉",
-        default: "📍",
+        shop: "🛍️", hotel: "🏨", drive: "🚕", lounge: "🛋️", rest: "😴",
+        event: "🎉", default: "📍",
       };
 
       // Background photo. CC BY-SA 4.0 requires that the author stay credited,
@@ -221,7 +226,7 @@
         .cd-label { position: relative; font-size: 10px; letter-spacing: 2px; text-transform: uppercase; color: rgba(255,255,255,0.55); margin-top: 5px; }
         .cd-banner { text-align: center; font-family: 'Bebas Neue', cursive; font-size: 26px; letter-spacing: 2px; color: var(--ice); padding: 22px; }
 
-        .stat-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 16px; }
+        .stat-row { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 16px; }
         .stat { position: relative; overflow: hidden; background: var(--panel); border: 1px solid var(--panel-edge); border-radius: 12px; padding: 15px 16px; }
         .stat::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--cool-grad); }
         .stat:nth-child(2)::before { background: linear-gradient(180deg, var(--amber), var(--rose)); }
@@ -483,7 +488,6 @@
 
       function Overview() {
         const nights = nightsBetween(TRIP.startDate, TRIP.endDate);
-        const planned = DAYS.reduce((n, d) => n + d.items.length, 0);
         const out = FLIGHTS[0];
         return (
           <div>
@@ -502,10 +506,6 @@
               <div className="stat">
                 <div className="stat-val">{STAYS.length ? (STAYS[0].shortName || STAYS[0].name) : "Not booked"}</div>
                 <div className="stat-key">Where we're staying</div>
-              </div>
-              <div className="stat">
-                <div className="stat-val">{planned} items</div>
-                <div className="stat-key">On the itinerary</div>
               </div>
             </div>
             <div className="subsection">
