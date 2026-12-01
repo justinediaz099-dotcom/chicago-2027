@@ -490,14 +490,14 @@
             <div className="section-title">Countdown to Chicago</div>
             <div className="section-note">
               {out
-                ? "Outbound departs " + out.from.city + " " + fmtDate(TRIP.startDate, { month: "long", day: "numeric" }) + " at " + out.from.time + "."
+                ? "Outbound departs " + out.from.city + " " + fmtDate(TRIP.startDate, { weekday: "long", month: "long", day: "numeric" }) + " at " + out.from.time + "."
                 : "Day one is " + fmtDate(TRIP.startDate, { month: "long", day: "numeric", year: "numeric" }) + ". Counting down to midnight Central — it'll switch to the real takeoff time once flights are booked."}
             </div>
             <Countdown />
             <div className="stat-row">
               <div className="stat">
                 <div className="stat-val">{nights} nights</div>
-                <div className="stat-key">{fmtDate(TRIP.startDate, { month: "short", day: "numeric" })} – {fmtDate(TRIP.endDate, { month: "short", day: "numeric" })}</div>
+                <div className="stat-key">{fmtDate(TRIP.startDate, { weekday: "short", month: "short", day: "numeric" })} – {fmtDate(TRIP.endDate, { weekday: "short", month: "short", day: "numeric" })}</div>
               </div>
               <div className="stat">
                 <div className="stat-val">{STAYS.length ? (STAYS[0].shortName || STAYS[0].name) : "Not booked"}</div>
@@ -587,7 +587,7 @@
                   <div>
                     <div className="header-title">{TRIP.title} {TRIP.year}</div>
                     <div className="header-sub">
-                      {fmtDate(TRIP.startDate, { month: "short", day: "numeric" })} – {fmtDate(TRIP.endDate, { month: "short", day: "numeric", year: "numeric" })}
+                      {fmtDate(TRIP.startDate, { weekday: "short", month: "short", day: "numeric" })} – {fmtDate(TRIP.endDate, { weekday: "short", month: "short", day: "numeric", year: "numeric" })}
                     </div>
                   </div>
                   <div className="route-chip">
