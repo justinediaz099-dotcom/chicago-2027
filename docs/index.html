@@ -36,23 +36,39 @@
         startDate: "2027-01-21",
         endDate: "2027-01-24",
         // ISO instant of the outbound takeoff — drives the countdown.
-        // Leave null until flights are booked; the countdown then runs to
-        // midnight Central on the first day instead.
-        departureInstant: null,
+        // Los Angeles is PST (UTC−8) on this date.
+        departureInstant: "2027-01-21T07:50:00-08:00",
       };
 
       /* Flights. Leave [] until booked — the Flights section shows an empty
          state instead of fake rows. `durationMins` drives the middle label. */
       const FLIGHTS = [
-        // {
-        //   id: "out",
-        //   label: "Outbound",
-        //   date: "2027-01-21",
-        //   from: { code: "SAN", city: "San Diego", tz: "PST (UTC−8)", time: "" },
-        //   to:   { code: "ORD", city: "Chicago",   tz: "CST (UTC−6)", time: "" },
-        //   durationMins: 0,
-        //   airline: null, flightNo: null, confirmation: null, terminal: null, seats: null,
-        // },
+        {
+          id: "out",
+          label: "Outbound",
+          date: "2027-01-21",
+          from: { code: "LAX", city: "Los Angeles", tz: "PST (UTC−8)", time: "7:50 AM" },
+          to:   { code: "ORD", city: "Chicago",     tz: "CST (UTC−6)", time: "1:53 PM" },
+          durationMins: 243,
+          airline: "Delta",
+          flightNo: "DL 967",
+          confirmation: null,
+          terminal: null,
+          seats: null,
+        },
+        {
+          id: "ret",
+          label: "Return",
+          date: "2027-01-24",
+          from: { code: "ORD", city: "Chicago",     tz: "CST (UTC−6)", time: "2:23 PM" },
+          to:   { code: "LAX", city: "Los Angeles", tz: "PST (UTC−8)", time: "4:58 PM" },
+          durationMins: 275,
+          airline: "Delta",
+          flightNo: "DL 680",
+          confirmation: null,
+          terminal: null,
+          seats: null,
+        },
       ];
 
       // Where you're staying. Add an entry per hotel/rental; leave [] if not booked.
@@ -82,10 +98,27 @@
          Optional per item: `duration`, `address` (becomes a Maps link),
          `phone` + `phoneDial` (becomes a tap-to-call link), `confirmation`, `link`. */
       const DAYS = [
-        { date: "2027-01-21", title: null, items: [] },
+        {
+          date: "2027-01-21",
+          title: "Fly in",
+          items: [
+            { time: "5:50 AM", type: "drive", title: "Get to LAX", note: "Two hours before takeoff for a domestic flight. Delta departs from Terminal 2 or 3 — worth confirming on the app the night before, they do move." },
+            { time: "7:50 AM", type: "flight", title: "LAX → ORD takeoff", note: "Delta DL 967. 4 hr 3 min in the air." },
+            { time: "1:53 PM", type: "flight", title: "Land at O'Hare", note: "Set your watch forward 2 hours." },
+            { time: "2:45 PM", type: "train", title: "Get downtown", note: "The CTA Blue Line runs from inside the terminal to the Loop in about 45 min for $5, and it never sits in traffic. A rideshare is 30–50 min depending on the Kennedy. Nothing booked — swap this for whatever the hotel dictates.", duration: "45 min" },
+          ],
+        },
         { date: "2027-01-22", title: null, items: [] },
         { date: "2027-01-23", title: null, items: [] },
-        { date: "2027-01-24", title: null, items: [] },
+        {
+          date: "2027-01-24",
+          title: "Fly home",
+          items: [
+            { time: "12:20 PM", type: "train", title: "Head to O'Hare", note: "Allow a full hour door to gate plus the two-hour cushion. January weather is the variable here, not distance." },
+            { time: "2:23 PM", type: "flight", title: "ORD → LAX takeoff", note: "Delta DL 680. 4 hr 35 min in the air — longer than the way out, flying into the jet stream." },
+            { time: "4:58 PM", type: "flight", title: "Land at LAX", note: "Clocks go back 2 hours." },
+          ],
+        },
       ];
 
       /* ===================== end of editable data ===================== */
